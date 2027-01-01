@@ -1205,13 +1205,40 @@ fn program_exists(program: &str) -> bool {
 }
 
 fn capabilities() -> OpenCapabilities {
-    // Upstream gated Explorer/Terminal behind WSL because it ran under WSL; natively on
-    // Windows both are available whenever the programs are.
     OpenCapabilities {
         vscode: program_exists("code"),
-        explorer: program_exists("explorer.exe"),
-        terminal: program_exists("wt.exe"),
+        explorer: explorer_available(),
+        terminal: terminal_available(),
     }
+}
+
+// "Reveal in file manager" and "open a terminal here" map to different programs per OS.
+// Upstream gated these behind WSL; natively each platform has its own equivalent.
+#[cfg(windows)]
+fn explorer_available() -> bool {
+    program_exists("explorer.exe")
+}
+#[cfg(target_os = "macos")]
+fn explorer_available() -> bool {
+    true // `open` ships with macOS
+}
+#[cfg(target_os = "linux")]
+fn explorer_available() -> bool {
+    program_exists("xdg-open")
+}
+
+#[cfg(windows)]
+fn terminal_available() -> bool {
+    program_exists("wt.exe")
+}
+#[cfg(target_os = "macos")]
+fn terminal_available() -> bool {
+    Path::new("/System/Applications/Utilities/Terminal.app").exists()
+}
+#[cfg(target_os = "linux")]
+fn terminal_available() -> bool {
+    // Best effort: offer a terminal when $TERMINAL is set or a freedesktop exec exists.
+    std::env::var_os("TERMINAL").is_some() || program_exists("xdg-terminal-exec")
 }
 
 fn launch(program: &str, args: &[&str]) -> Result<(), String> {
@@ -1225,6 +1252,37 @@ fn launch(program: &str, args: &[&str]) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn open_explorer(path: &str) -> Result<(), String> {
+    // explorer.exe exits with 1 even when it opens the folder, so the exit code is ignored.
+    launch("explorer.exe", &[path])
+}
+#[cfg(target_os = "macos")]
+fn open_explorer(path: &str) -> Result<(), String> {
+    launch("open", &[path])
+}
+#[cfg(target_os = "linux")]
+fn open_explorer(path: &str) -> Result<(), String> {
+    launch("xdg-open", &[path])
+}
+
+#[cfg(windows)]
+fn open_terminal(path: &str) -> Result<(), String> {
+    launch("wt.exe", &["-d", path])
+}
+#[cfg(target_os = "macos")]
+fn open_terminal(path: &str) -> Result<(), String> {
+    launch("open", &["-a", "Terminal", path])
+}
+#[cfg(target_os = "linux")]
+fn open_terminal(path: &str) -> Result<(), String> {
+    // The Linux terminal landscape is fragmented; directory handling varies per terminal.
+    if let Ok(terminal) = std::env::var("TERMINAL") {
+        return launch(&terminal, &[path]);
+    }
+    launch("xdg-terminal-exec", &[path])
+}
+
 fn open_in(target: OpenTarget, path: &Path) -> Result<(), String> {
     let path_string = path.display().to_string();
     match target {
@@ -1234,20 +1292,8 @@ fn open_in(target: OpenTarget, path: &Path) -> Result<(), String> {
             }
             launch("code", &[&path_string])
         }
-        OpenTarget::Explorer => {
-            if !program_exists("explorer.exe") {
-                return Err("explorer.exe is not available".to_string());
-            }
-            // explorer.exe exits with 1 even when it opens the folder, so the exit code is ignored.
-            let _ = launch("explorer.exe", &[&path_string]);
-            Ok(())
-        }
-        OpenTarget::Terminal => {
-            if !program_exists("wt.exe") {
-                return Err("Windows Terminal (`wt.exe`) is not on PATH".to_string());
-            }
-            launch("wt.exe", &["-d", &path_string])
-        }
+        OpenTarget::Explorer => open_explorer(&path_string),
+        OpenTarget::Terminal => open_terminal(&path_string),
     }
 }
 
