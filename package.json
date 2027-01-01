@@ -1,8 +1,8 @@
 {
-  "name": "project-explorer",
+  "name": "local-dev-launcher",
   "private": true,
   "version": "0.1.0",
-  "description": "Local dashboard for every project in ~/GitHub: docs, worktrees, and one-click dev servers.",
+  "description": "Local dev launcher — a Tauri v2 desktop port of Project-Explorer: browse repos, run dev servers, one portable .exe.",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -12,6 +12,9 @@
     "build": "vite build",
     "start": "vite build && node server/index.ts",
     "serve": "node server/index.ts",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
@@ -21,6 +24,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.5",
+    "@tauri-apps/api": "^2.13.0",
     "hono": "^4.13.13"
   },
   "devDependencies": {
@@ -28,6 +32,7 @@
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-query": "^5.104.5",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

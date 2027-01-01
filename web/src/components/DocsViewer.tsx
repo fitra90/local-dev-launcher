@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileText } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ImgHTMLAttributes } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import rehypeHighlight from 'rehype-highlight'
 import remarkGfm from 'remark-gfm'
@@ -17,6 +17,36 @@ interface DocsViewerProps {
 }
 
 const EXTERNAL = /^[a-z][a-z\d+.-]*:/i
+
+interface LocalImageProps extends ImgHTMLAttributes<HTMLImageElement> {
+  projectId: string
+  worktree: string
+  /** Repo-relative path resolved by the Rust backend, or null to use `raw` directly. */
+  target: string | null
+  raw: string
+}
+
+/** Resolves a repo-relative image path to a data URL through the Rust backend. */
+function LocalImage({ projectId, worktree, target, raw, alt, ...props }: LocalImageProps) {
+  const [src, setSrc] = useState(raw)
+  useEffect(() => {
+    let disposed = false
+    if (!target) {
+      setSrc(raw)
+      return
+    }
+    void api
+      .image(projectId, worktree, target)
+      .then((url) => {
+        if (!disposed) setSrc(url)
+      })
+      .catch(() => {})
+    return () => {
+      disposed = true
+    }
+  }, [projectId, worktree, target, raw])
+  return <img src={src} alt={alt ?? ''} loading="lazy" {...props} />
+}
 
 export function DocsViewer({ projectId, worktree, docs, selected, onSelect }: DocsViewerProps) {
   const current = selected && docs.includes(selected) ? selected : (docs[0] ?? null)
@@ -68,11 +98,19 @@ export function DocsViewer({ projectId, worktree, docs, selected, onSelect }: Do
       // Source files and folders aren't viewable here, so the link is shown as plain text.
       return <span className="text-link">{children}</span>
     },
-    img: ({ src, alt, ...props }) => {
+    img: ({ src, alt, node: _node, ...props }) => {
       const raw = typeof src === 'string' ? src : ''
       const target = !raw || EXTERNAL.test(raw) || !current ? null : resolveRelative(current, raw)
-      const resolved = target ? api.fileUrl(projectId, worktree, target) : raw
-      return <img src={resolved} alt={alt ?? ''} loading="lazy" {...props} />
+      return (
+        <LocalImage
+          projectId={projectId}
+          worktree={worktree}
+          target={target}
+          raw={raw}
+          alt={alt}
+          {...props}
+        />
+      )
     },
   }
 

@@ -1,8 +1,10 @@
 import { AnsiUp } from 'ansi_up'
+import { listen } from '@tauri-apps/api/event'
 import { Eraser, Square } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LogLine, RunInfo } from '../../../shared/types.ts'
 import { api } from '../lib/api.ts'
+import type { RunLogEvent } from '../lib/events.ts'
 import { cn, isActive, timeAgo } from '../lib/format.ts'
 import { toastError } from '../lib/toast.ts'
 import { StatusDot } from './ui.tsx'
@@ -25,24 +27,43 @@ function useRunLogs(runId: string | undefined) {
     const ansi = new AnsiUp()
     ansi.use_classes = true
     let key = 0
+    let disposed = false
+    let backlogApplied = false
+    let unlisten: (() => void) | undefined
     const render = (batch: LogLine[]): RenderedLine[] =>
       batch.map((line) => ({ key: key++, stream: line.stream, html: ansi.ansi_to_html(line.text) }))
-    const append = (batch: LogLine[], reset = false) =>
+    const append = (batch: LogLine[]) =>
       setState((previous) => {
-        const kept = reset || previous.runId !== runId ? [] : previous.lines
+        const kept = previous.runId !== runId ? [] : previous.lines
         const next = [...kept, ...render(batch)]
         return { runId, lines: next.length > MAX_LINES ? next.slice(-MAX_LINES) : next }
       })
 
-    const source = new EventSource(api.logsUrl(runId))
-    // A reconnect re-sends the backlog, so it replaces rather than appends.
-    source.addEventListener('backlog', (event) => {
-      append(JSON.parse((event as MessageEvent<string>).data) as LogLine[], true)
+    // The backlog is the authoritative buffer; live lines only append once it has landed, so
+    // switching runs can't interleave stale lines with the new run's backlog.
+    void api
+      .getRunLogs(runId)
+      .then((backlog) => {
+        if (disposed) return
+        backlogApplied = true
+        append(backlog)
+      })
+      .catch(() => {
+        backlogApplied = true
+      })
+    void listen<RunLogEvent>('run-log', (event) => {
+      if (!disposed && backlogApplied && event.payload.runId === runId) {
+        append(event.payload.lines)
+      }
+    }).then((unsub) => {
+      if (disposed) unsub()
+      else unlisten = unsub
     })
-    source.addEventListener('lines', (event) => {
-      append(JSON.parse((event as MessageEvent<string>).data) as LogLine[])
-    })
-    return () => source.close()
+
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
   }, [runId])
 
   return {
