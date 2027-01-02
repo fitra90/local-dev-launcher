@@ -5,6 +5,7 @@ pub mod config;
 pub mod discovery;
 pub mod fetcher;
 pub mod git;
+pub mod hosting;
 pub mod ports;
 pub mod processes;
 pub mod security;
@@ -81,6 +82,8 @@ pub fn run() {
             commands::open_target,
             commands::stop_run,
             commands::get_run_logs,
+            commands::get_hosting,
+            commands::get_hosting_guide,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

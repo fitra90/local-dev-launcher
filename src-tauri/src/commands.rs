@@ -20,6 +20,7 @@ use crate::config::{self, HubConfig, ProjectOverride};
 use crate::discovery::{self, Repo};
 use crate::fetcher::Fetcher;
 use crate::git;
+use crate::hosting::{HostingCatalog, HostingGuide, HostingStore};
 use crate::ports;
 use crate::processes::{EventSink, ProcessManager, StartSpec, is_active};
 use crate::security::safe_join;
@@ -1334,4 +1335,22 @@ pub async fn get_run_logs(
         .processes
         .logs(&run_id)
         .ok_or_else(|| "Unknown run".to_string())
+}
+
+// --- hosting guides ---------------------------------------------------------
+
+#[tauri::command]
+pub async fn get_hosting(app: tauri::AppHandle) -> Result<HostingCatalog, String> {
+    let store = HostingStore::from_app(&app)?;
+    tauri::async_runtime::spawn_blocking(move || store.catalog())
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_hosting_guide(app: tauri::AppHandle, id: String) -> Result<HostingGuide, String> {
+    let store = HostingStore::from_app(&app)?;
+    tauri::async_runtime::spawn_blocking(move || store.guide(&id))
+        .await
+        .map_err(|error| error.to_string())?
 }

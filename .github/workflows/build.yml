@@ -1,14 +1,32 @@
 name: build
 
-# Builds the desktop app for Windows, Linux and macOS. macOS binaries can only be
-# produced on a macOS runner, so the variants are built here on GitHub's runners.
-# Artifacts land in each run's "Summary" page (downloadable zips). Narrow the `on:`
-# triggers (e.g. to tags + workflow_dispatch) if you want to save CI minutes.
+# Builds the desktop app for Windows, Linux and macOS, and publishes a GitHub
+# Release when a `v*` tag is pushed. macOS/Linux binaries are built on GitHub's
+# native runners (they can't be produced from Windows). Artifacts are attached
+# to each run's Summary page and, on tags, gathered into the Release.
+#
+# ── Code signing (optional — not wired yet) ─────────────────────────────────
+# Builds are currently UNSIGNED, so Windows shows a SmartScreen prompt and macOS
+# a Gatekeeper prompt on first run (both are dismissible: "Run anyway" /
+# right-click → Open). To sign properly:
+#   • Windows — add repo secrets WINDOWS_CERTIFICATE (base64 of a .pfx) and
+#     WINDOWS_CERTIFICATE_PASSWORD, then pass them as `env` on the build step;
+#     Tauri signs with signtool whenever they are set.
+#   • macOS — import a Developer ID certificate + provisioning profile into the
+#     runner keychain (a setup step), then set APPLE_ID, APPLE_PASSWORD
+#     (app-specific password) and APPLE_TEAM_ID so Tauri notarizes.
+#   Guides: https://tauri.app/app/distribute/signing/windows/ and
+#   https://tauri.app/app/distribute/signing/macos/
+# Leave this alone until you have certificates; nothing breaks meanwhile.
 on:
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+
+# `contents: write` lets the release job create a GitHub Release on tags.
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -50,3 +68,21 @@ jobs:
           name: local-dev-launcher-${{ matrix.platform }}
           path: src-tauri/target/release/bundle/
           if-no-files-found: warn
+
+  # On a `v*` tag, gather every platform's bundles into one GitHub Release.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/**/*
+          generate_release_notes: true
+          fail_on_unmatched_files: false

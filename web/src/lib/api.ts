@@ -38,15 +38,8 @@ export type CheckoutTarget = { branch: string } | { commit: string }
 export const PROJECT_POLL_MS = 15_000
 
 export const api = {
-  // Hosting guides aren't bundled in the Tauri build yet (the port needs a resource-bundling
-  // decision). Stubbed so the UI shows an empty state instead of erroring.
-  hosting: (): Promise<HostingCatalog> =>
-    Promise.resolve({
-      guides: [],
-      warnings: ['Hosting guides are not bundled in this build yet.'],
-    }),
-  hostingGuide: (id: string): Promise<HostingGuide> =>
-    Promise.reject(new Error(`Hosting guide "${id}" is not available in this build yet.`)),
+  hosting: () => call<HostingCatalog>('get_hosting'),
+  hostingGuide: (id: string) => call<HostingGuide>('get_hosting_guide', { id }),
   meta: () => call<HubMeta>('get_meta'),
   activity: (projectId?: string) => call<ActivitySummary>('get_activity', { project: projectId }),
   activityDay: (date: string, scope: ActivityScope, projectId?: string) =>
